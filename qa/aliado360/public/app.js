@@ -1,7 +1,7 @@
 import {threshold} from './fiscal-core.js';
 import {retentionPreview,guidance} from './rules.js';
 import {parseCfdi,makeWorkbook,tableRows} from './cfdi.js';
-import {monthlyClosing,closingReport,CLOSE_STATUS,RULE_VERSION} from './closing.js';
+import {monthlyClosing,closingReport,CLOSE_STATUS} from './closing.js';
 
 const $=id=>document.getElementById(id);
 const money=x=>new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',maximumFractionDigits:2}).format(x);
@@ -40,12 +40,12 @@ ${task('conector','⇄','Organiza tus CFDI','Importa XML y prepara un papel de t
  </div>`;
 }
 function renderClosing(){
- const f=closeInput||{period:state.period.startsWith('2026-')?state.period:'2026-12',pue:'',ppd:'',prior:'',retained:'',sat:'',ordinary:false,reconciled:false};
- const input=(key,label,help,optional=false)=>`<div class="field"><label for="close-${key}">${label}</label><input id="close-${key}" type="number" inputmode="decimal" min="0" max="3500000" step="0.01" value="${f[key]}" ${optional?'':'required'}><small class="field-help">${help}</small></div>`;
+ const f=closeInput||{period:/^202[67]-/.test(state.period)?state.period:'2026-12',pue:'',ppd:'',prior:'',retained:'',sat:'',ordinary:false,reconciled:false};
+ const input=(key,label,help,optional=false)=>`<div class="field"><label for="close-${key}">${label}</label><input id="close-${key}" type="number" inputmode="decimal" min="0" max="5000000" step="0.01" value="${f[key]}" ${optional?'':'required'}><small class="field-help">${help}</small></div>`;
  return h('Cierre mensual','Del CFDI al papel de trabajo: confirma tus cobros y contrasta con el prellenado del SAT.',link('conector','Revisar XML','secondary'))+
- `<div class="stack"><div class="grid equal"><section class="panel"><div class="panel-top"><div><h2>Conciliación de ISR</h2><p class="subtle">Persona física RESICO ordinaria · Ejercicio 2026</p></div>${tag('Captura manual')}</div>
+ `<div class="stack"><div class="grid equal"><section class="panel"><div class="panel-top"><div><h2>Conciliación de ISR</h2><p class="subtle">Persona física RESICO ordinaria · Ejercicios 2026 y 2027</p></div>${tag('Captura manual')}</div>
  <form id="close-form" class="form-grid">
- <div class="field full"><label for="close-period">Periodo de cobro</label><input id="close-period" type="month" min="2026-01" max="2026-12" value="${f.period}" required></div>
+ <div class="field full"><label for="close-period">Periodo de cobro</label><input id="close-period" type="month" min="2026-01" max="2027-12" value="${f.period}" required></div>
  ${input('pue','Cobros PUE sin IVA','Solo ingresos del periodo efectivamente cobrados; sin repetir los PPD.')}
  ${input('ppd','Cobros PPD sin IVA','Incluye facturas de meses anteriores con pagos del periodo conciliados mediante REP.')}
  ${input('prior','Ingresos acumulados anteriores','Desde enero hasta el mes anterior; en enero captura 0.')}
@@ -56,17 +56,17 @@ function renderClosing(){
  <div class="actions"><button class="primary" type="submit">Preparar cierre</button><button id="close-example" type="button" class="secondary">Cargar caso ficticio</button></div>
  </form><p id="close-message" role="status" class="status"></p></section>
  <section class="panel"><div class="panel-top"><div><h2>Papel de trabajo</h2><p class="subtle">Sin envío al SAT · Sin cálculo de IVA</p></div>${tag('Preliminar','warn')}</div><div id="close-result" aria-live="polite"></div><div class="actions"><button class="secondary" id="close-download" type="button" disabled>Descargar revisión TXT</button></div></section></div>
- <section class="panel"><div class="panel-top"><div><h2>Documentos de referencia de esta sesión</h2><p class="subtle">Los XML no prueban por sí solos el cobro ni su vigencia.</p></div>${tag(state.period)}</div><div class="keyline"><span>CFDI en memoria (no sumados a la base)</span><strong>${state.rows.length}</strong></div>${link('conector','Ir a Conector SAT','link-button')}${notice('Usa exclusivamente datos ficticios en QA. El papel de trabajo no confirma inscripción, declaración, vigencia ni saldo a favor. Las reglas de 2027, PM e IVA requieren validación independiente.')}</section></div>`;
+ <section class="panel"><div class="panel-top"><div><h2>Documentos de referencia de esta sesión</h2><p class="subtle">Los XML no prueban por sí solos el cobro ni su vigencia.</p></div>${tag(state.period)}</div><div class="keyline"><span>CFDI en memoria (no sumados a la base)</span><strong>${state.rows.length}</strong></div>${link('conector','Ir a Conector SAT','link-button')}${notice('Usa exclusivamente datos ficticios en QA. El papel de trabajo no confirma inscripción, declaración, vigencia ni saldo a favor. Para 2027 la tabla legal rige desde enero; las reglas operativas quedan por revisar. PM, IVA y regímenes especiales requieren validación independiente.')}</section></div>`;
 }
 function showClosing(){
  const target=$('close-result'),button=$('close-download');
  target.replaceChildren();button.disabled=!closeResult||closeResult.gross===null;
  if(!closeResult){target.textContent='Captura y revisa los datos para preparar la estimación. No se utilizarán los importes brutos de CFDI.';return;}
- const r=closeResult, rows=[['Base mensual sin IVA',money(r.base/100)],['Acumulado anual informado',money(r.annual/100)],['Base SAT capturada',r.sat===null?'No contrastada':money(r.sat/100)],['Diferencia base vs SAT',r.delta===null?'No determinada':money(r.delta/100)]];
+ const r=closeResult, rows=[['Base mensual sin IVA',money(r.base/100)],['Acumulado anual informado',money(r.annual/100)],['Límite anual del ejercicio',money(r.limit/100)],['Base SAT capturada',r.sat===null?'No contrastada':money(r.sat/100)],['Diferencia base vs SAT',r.delta===null?'No determinada':money(r.delta/100)]];
  if(r.gross!==null)rows.push(['Tasa sobre la base completa',(r.rateBps/100).toFixed(2)+'%'],['ISR causado estimado',money(r.gross/100)],['Retenciones documentadas',money(r.retained/100)],['ISR neto orientativo',money(r.payable/100)],['Retención excedente por revisar',money(r.excess/100)]);
  const headline=document.createElement('p');headline.className='notice '+(r.status==='LISTO_PARA_REVISION'?'':'warn');headline.textContent=CLOSE_STATUS[r.status];target.append(headline);
  for(const [label,value] of rows){const line=document.createElement('div');line.className='keyline';const l=document.createElement('span'),v=document.createElement('strong');l.textContent=label;v.textContent=value;line.append(l,v);target.append(line);}
- const note=document.createElement('p');note.className='field-help';note.textContent='Regla '+RULE_VERSION+' · LISR arts. 113-E, 113-J. La tasa única aplica a toda la base. El resultado no es declaración ni saldo certificado.';target.append(note);
+ const note=document.createElement('p');note.className='field-help';note.textContent='Regla '+r.rule+' · LISR arts. 113-E, 113-J. La tasa única aplica a toda la base. El resultado no es declaración ni saldo certificado.';target.append(note);if(r.period.startsWith('2027-')){const future=document.createElement('p');future.className='notice warn';future.textContent='Tabla 2027: vigencia desde 1 de enero de 2027, DOF 13/11/2026. Revisar reglas operativas aplicables al periodo antes de declarar.';target.append(future);}
 }
 function renderBunker(){
  const t=threshold(state.person,state.income,state.year);

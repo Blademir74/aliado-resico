@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {monthlyClosing,closingReport,RULE_VERSION} from '../public/closing.js';
+import {monthlyClosing,closingReport} from '../public/closing.js';
 const base={period:'2026-12',pue:'30000',ppd:'20000',prior:'185000',retained:'250',sat:'50000',ordinary:true,reconciled:true};
 const calc=(x={})=>monthlyClosing({...base,...x});
 for(const [amt,bps] of [['0',0],['0.01',100],['25000.00',100],['25000.01',110],['50000.00',110],['50000.01',150],['83333.33',150],['83333.34',200],['208333.33',200],['208333.34',250],['3500000.00',250]])test('Boundary MXN '+amt,()=>{const r=calc({pue:amt,ppd:'0',prior:'0',retained:'0',sat:amt});assert.equal(r.rateBps,bps);assert.equal(r.status,'LISTO_PARA_REVISION');});
@@ -9,6 +9,8 @@ test('signed SAT variance and optional comparison',()=>{assert.equal(calc({sat:'
 test('annual ceiling blocks computation, equality allowed',()=>{assert.equal(calc({prior:'3450000.01'}).gross,null);assert.equal(calc({prior:'3450000.01'}).status,'REVISAR_LIMITE');assert.equal(calc({prior:'3450000'}).status,'LISTO_PARA_REVISION');});
 test('explicit reconciliation and ordinary case required',()=>{for(const x of [{ordinary:false},{reconciled:false},{reconciled:'true'},{ordinary:undefined}]){const r=calc(x);assert.equal(r.gross,null);assert.equal(r.status,'SIN_RECONCILIAR');assert.throws(()=>closingReport(r));}});
 test('retention excess never negative payable and not certified refund',()=>{const r=calc({retained:'600'});assert.equal(r.payable,0);assert.equal(r.excess,5000);assert.equal(r.status,'REVISAR_RETENCION');assert.match(closingReport(r),/no saldo a favor certificado/);});
-test('reject invalid, blank, fractional cents or unsupported periods',()=>{for(const pue of ['','-1','1e3','0.001','NaN','Infinity','1,000','3500000.01',100,'<script>'])assert.throws(()=>calc({pue}));assert.throws(()=>calc({period:'2027-01'}));assert.throws(()=>calc({period:'2026-01',prior:'1'}));assert.doesNotThrow(()=>calc({period:'2026-01',prior:'0'}));});
+test('reject invalid, blank, fractional cents or unsupported periods',()=>{for(const pue of ['','-1','1e3','0.001','NaN','Infinity','1,000','3500000.01',100,'<script>'])assert.throws(()=>calc({pue}));assert.throws(()=>calc({period:'2028-01'}));assert.throws(()=>calc({period:'2026-01',prior:'1'}));assert.doesNotThrow(()=>calc({period:'2026-01',prior:'0'}));});
 test('zero monthly case and exact half-up cent rounding',()=>{const r=calc({pue:'0',ppd:'0',prior:'0',retained:'0',sat:'0'});assert.equal(r.gross,0);assert.equal(calc({pue:'0.50',ppd:'0',prior:'0',retained:'0',sat:'0.50'}).gross,1);});
-test('report versioned, conditional labels and no implied fiscal verification',()=>{const t=closingReport(calc());assert.match(t,new RegExp(RULE_VERSION));assert.match(t,/ISR neto orientativo.*300\.00/);assert.match(t,/IVA no calculado/);assert.match(t,/No es declaración/);});
+test('report versioned, conditional labels and no implied fiscal verification',()=>{const t=closingReport(calc());assert.match(t,/MX-RESICO-PF-2026-113E-v1/);assert.match(t,/ISR neto orientativo.*300\.00/);assert.match(t,/IVA no calculado/);assert.match(t,/No es declaración/);});
+
+test('2027 law uses distinct ceiling and effective month',()=>{const r=calc({period:'2027-01',prior:'0',pue:'5000000',ppd:'0',retained:'0',sat:'5000000'});assert.equal(r.rule,'MX-RESICO-PF-2027-113E-v1');assert.equal(r.rateBps,250);assert.equal(r.gross,12500000);assert.equal(r.limit,500000000);assert.equal(calc({period:'2027-02',prior:'4950000.01'}).status,'REVISAR_LIMITE');assert.throws(()=>calc({period:'2026-12',pue:'5000000'}));assert.match(closingReport(r),/DOF 13\/11\/2026/);});
