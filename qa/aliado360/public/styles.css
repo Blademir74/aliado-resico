@@ -10,3 +10,5 @@
 
 .mobile-plans{display:none}
 @media(max-width:800px){.mobile-plans{display:flex}}
+
+.close-check{align-items:flex-start}.close-check span{font-weight:500;font-size:.88rem;line-height:1.5}.close-check input{flex:0 0 auto}.field small.field-help{display:block;}
