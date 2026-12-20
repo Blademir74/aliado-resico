@@ -1,0 +1,31 @@
+"""Run manually after npm run build; npm run qa must be running. Requires Playwright & Chromium."""
+from playwright.sync_api import sync_playwright, expect
+import os
+BASE=os.environ.get("ALIADO_QA_URL","http://127.0.0.1:4173")
+with sync_playwright() as p:
+    browser=p.chromium.launch()
+    for width,height in [(1440,900),(390,844)]:
+        page=browser.new_page(viewport={"width":width,"height":height},accept_downloads=True)
+        errors=[];page.on("pageerror",lambda e: errors.append(str(e)))
+        page.goto(BASE)
+        expect(page.get_by_role("heading",name="Tu control fiscal, todos los días")).to_be_visible()
+        page.goto(BASE+"#bunker")
+        page.locator("#person").select_option("PM");page.locator("#year").select_option("2027");page.locator("#income").fill("45000000")
+        page.get_by_role("button",name="Actualizar simulación").click()
+        expect(page.locator("#bunker-tag")).to_have_text("Riesgo alto")
+        page.get_by_role("button",name="Generar puntos de revisión").click()
+        expect(page.get_by_role("heading",name="Puntos para tu contador")).to_be_visible()
+        page.goto(BASE+"#conector");page.get_by_role("button",name="Cargar ejemplo").click()
+        expect(page.locator("#xml-status")).to_contain_text("3 XML sintéticos")
+        expect(page.locator("#xml-table tbody tr")).to_have_count(3)
+        with page.expect_download() as d: page.get_by_role("button",name="Exportar Excel").click()
+        assert d.value.suggested_filename.endswith(".xlsx")
+        page.goto(BASE+"#facturacion");expect(page.locator("#invoice-result")).to_contain_text("10,408.33")
+        page.goto(BASE+"#carpeta");page.locator("#doc-constancia").check();expect(page.locator("#doc-status")).to_contain_text("1 de 5")
+        page.goto(BASE+"#radar");page.locator("#review-buzon").check();expect(page.locator("#review-count")).to_have_text("1 / 5")
+        page.goto(BASE+"#asistente");page.get_by_role("button",name="¿Cuál es mi límite de ingresos RESICO?").click();expect(page.locator("#answer")).to_contain_text("5 millones")
+        page.goto(BASE+"#planes");page.get_by_role("button",name="Me interesa Personal").click();expect(page.locator("#plan-result")).to_contain_text("Personal")
+        assert not errors, errors
+        page.goto(BASE+"#inicio");assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        page.close()
+    browser.close()
