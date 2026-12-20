@@ -44,6 +44,7 @@ En Supabase: propietario configura credenciales de prueba en Secret Manager/Envi
 El propietario del producto aprueba los cambios antes de fusionar; contador valida reglas; responsable de seguridad aprueba controles; staging valida E2E antes de promover.
 
 ## Aprender
+- Revisión visual de evidencias CI: el elemento progress vertical desbordaba la gráfica. Se sustituyó por barras acotadas con alturas estáticas y se añadió comprobación real de geometría en escritorio y móvil.
 - Primer pipeline remoto: Node descubría scripts/http-test.mjs antes del build. Corrección: limitar npm test a test/*.test.js y ejecutar el HTTP smoke test después de compilar. Reproducción limpia local exit 0.
 - Sesiones de prueba: 30–50 PF y 5 contadores, en entorno privado, sin datos reales al comienzo.
 - Medir tiempo a primer valor, porcentaje que importa y exporta, revisiones completadas, errores de cálculo frente a casos dorados, retención, CAC/margen y disposición de pago.

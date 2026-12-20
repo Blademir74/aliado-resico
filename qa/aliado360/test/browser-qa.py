@@ -28,6 +28,10 @@ with sync_playwright() as p:
         page.goto(BASE+"#planes");page.get_by_role("button",name="Me interesa Personal").click();expect(page.locator("#plan-result")).to_contain_text("Personal")
         assert not errors, errors
         page.goto(BASE+"#inicio");assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.evaluate("""() => {
+          const plot = document.querySelector('.chart').getBoundingClientRect();
+          return [...document.querySelectorAll('.chart .bar-fill')].every(b => {const r=b.getBoundingClientRect();return r.top>=plot.top-1 && r.bottom<=plot.bottom+1 && r.left>=plot.left-1 && r.right<=plot.right+1 && r.height>0});
+        }"""), "chart bars overflow"
         Path("browser-evidence").mkdir(exist_ok=True)
         page.screenshot(path=f"browser-evidence/dashboard-{width}.png",full_page=True)
         print(f"E2E {width}x{height}: OK — 7 módulos, planes y exportación.")
