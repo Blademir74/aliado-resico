@@ -34,8 +34,8 @@
 - npm run check: sintaxis JS, lista de artefactos, ausencia estática de llamadas de red/persistencia/patrones de secretos, política CSP restrictiva.
 - npm test: 14 pruebas unitarias, incluidas cuatro combinaciones tipo/ejercicio, escenarios de retención, negatividad, XML mediante DOM stub y XLSX texto.
 - npm run build: 6 archivos allowlist y manifest.json con SHA256.
-- HTTP local: ejecutar npm run qa y validar los seis recursos, headers, 404 de rutas no publicadas y 405 a POST. El modo QA no tiene endpoints con datos.
-- E2E navegador: no acreditado hasta ejecutar navegador real (la máquina de trabajo no contiene binario operativo). El archivo test/browser-qa.py contiene las pruebas propuestas.
+- HTTP local: ejecutar node scripts/http-test.mjs después de npm run build; valida los seis recursos, headers, 404 de rutas no publicadas y 405 a POST. El modo QA no tiene endpoints con datos.
+- E2E navegador: no acreditado hasta ejecutar navegador real (la máquina de trabajo no contiene binario operativo). El archivo test/browser-qa.py contiene las pruebas automatizadas para escritorio y móvil. El pipeline remoto intenta ejecutarlas con Playwright 1.62.0 (dependencia de QA, no incluida en el frontend). El estado final se verifica en GitHub Actions.
 - No afirmar seguridad bancaria, cumplimiento total ni motor fiscal certificado.
 
 ## Autorizar (bloqueo)
@@ -44,6 +44,7 @@ En Supabase: propietario configura credenciales de prueba en Secret Manager/Envi
 El propietario del producto aprueba los cambios antes de fusionar; contador valida reglas; responsable de seguridad aprueba controles; staging valida E2E antes de promover.
 
 ## Aprender
+- Primer pipeline remoto: Node descubría scripts/http-test.mjs antes del build. Corrección: limitar npm test a test/*.test.js y ejecutar el HTTP smoke test después de compilar. Reproducción limpia local exit 0.
 - Sesiones de prueba: 30–50 PF y 5 contadores, en entorno privado, sin datos reales al comienzo.
 - Medir tiempo a primer valor, porcentaje que importa y exporta, revisiones completadas, errores de cálculo frente a casos dorados, retención, CAC/margen y disposición de pago.
 - Registrar observaciones con reproducción, cambio mínimo, prueba y evidencia. No prometer porcentajes de ahorro sin medición.

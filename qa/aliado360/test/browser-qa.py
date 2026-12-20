@@ -1,6 +1,7 @@
 """Run manually after npm run build; npm run qa must be running. Requires Playwright & Chromium."""
 from playwright.sync_api import sync_playwright, expect
 import os
+from pathlib import Path
 BASE=os.environ.get("ALIADO_QA_URL","http://127.0.0.1:4173")
 with sync_playwright() as p:
     browser=p.chromium.launch()
@@ -27,5 +28,8 @@ with sync_playwright() as p:
         page.goto(BASE+"#planes");page.get_by_role("button",name="Me interesa Personal").click();expect(page.locator("#plan-result")).to_contain_text("Personal")
         assert not errors, errors
         page.goto(BASE+"#inicio");assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        Path("browser-evidence").mkdir(exist_ok=True)
+        page.screenshot(path=f"browser-evidence/dashboard-{width}.png",full_page=True)
+        print(f"E2E {width}x{height}: OK — 7 módulos, planes y exportación.")
         page.close()
     browser.close()

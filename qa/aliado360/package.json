@@ -1,8 +1,15 @@
 {
-  "name":"aliado-resico-360-qa",
-  "private":true,
-  "version":"7.2.0-qa.2",
-  "type":"module",
-  "engines":{"node":"24.x"},
-  "scripts":{"test":"node --test","build":"node scripts/build.mjs","qa":"node scripts/serve.mjs","check":"node scripts/check.mjs"}
+  "name": "aliado-resico-360-qa",
+  "private": true,
+  "version": "7.2.0-qa.2",
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build": "node scripts/build.mjs",
+    "qa": "node scripts/serve.mjs",
+    "check": "node scripts/check.mjs"
+  }
 }
