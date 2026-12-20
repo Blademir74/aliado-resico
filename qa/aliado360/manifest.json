@@ -1,0 +1,11 @@
+{
+  "version": "7.2.0-qa.2",
+  "files": {
+    "index.html": "6dfc611d61df87668f9d319ceb8c20f0e30cc139d06a32c002927a8a917d10a8",
+    "styles.css": "e9b2d646277c5c8a278c03588559c9337ffcb247be750a7a33981f0dcdef0da1",
+    "app.js": "f42191dbf1fc56b54843bf97e87e7544a6fc3bc8e3f88d356fc4f4d8436209b7",
+    "fiscal-core.js": "3b2cca0bc56e609ec2069f3744d9c89648270e4d1a94b12383df04438adfa238",
+    "rules.js": "56c7f23b2d60e326741c103d260d83ea97c43f8addf8d4b720da86b1ec50eb1a",
+    "cfdi.js": "0e148bde4b39406f6ef448aab5a6d6f9a35390243b7ba3c34998f84ce44e777a"
+  }
+}

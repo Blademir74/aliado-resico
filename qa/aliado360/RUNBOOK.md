@@ -1,0 +1,52 @@
+# Aliado RESICO 360™ — RC2 QA | 7.2.0-qa.2
+
+**Estado: QA local, NO GO producción.** Aplicación estática, sin acceso a Supabase, SAT, Gemini, PAC ni WhatsApp. No contiene credenciales ni archivos fiscales. La sesión vive exclusivamente en memoria del navegador. Usa únicamente información de ejemplo.
+
+## Observar
+- Base local: RC1-QA, con reglas deterministas y exportación XLSX. Se reutilizaron esos componentes y se corrigió la validación de fechas del XML.
+- GitHub: Blademir74/aliado-resico, rama principal preservada. La interfaz histórica permanece sin alteración.
+- Vercel: el dominio público responde con la interfaz histórica. El ámbito administrativo conectado no devuelve el proyecto ni su despliegue. No se cambia dominio ni se publica.
+- Supabase: usuario confirma Sandbox sin datos reales. No se ha acreditado el acceso, RLS, estructura ni Auth. No almacenar URL/llaves en código público.
+
+## Igualar
+- Directorio autónomo; Node.js 24, cero paquetes externos, cero cuota de proveedores.
+- Requisitos: Node 24 y navegador actual; para pruebas visuales usar entorno separado y navegador funcional.
+- Ejecutar en este directorio:
+  ```sh
+  npm run check
+  npm test
+  npm run build
+  npm run qa
+  ```
+  Abrir http://127.0.0.1:4173. No abrir index.html directamente desde disco (los módulos usan HTTP).
+- Vercel: importar *solo* este directorio como Root Directory; output dist; configuración incluida. Revisar equipo, proyecto, branch y target. Nunca vincular al proyecto Chilpancingo.
+- No instalar ni usar credenciales reales en el entorno estático. La demo no necesita autenticar usuarios.
+
+## Mejorar
+- Diseño original en español: interfaz clara con contraste navy, verde y dorado, navegación responsiva, foco visible, estados honestos.
+- Inicio orientado a tareas, Búnker con 2026/2027 e identificación de puntos de revisión, XML local y XLSX seguro, simulador de retenciones de 2026, carpeta de preparación, Radar CFF manual y consulta de formato RFC, orientación determinista y cuatro planes hipotéticos.
+- No se mezclan datos de prueba con datos oficiales. No se infiere cobro desde el total de XML, ni se declara vigencia por una carga de archivo.
+- Dependencias externas: cero. Se puede evaluar Supabase JS (MIT) y bibliotecas open source en fase de integración, verificando licencia, SBOM y CVE; no se incorporaron dependencias nuevas.
+- Precio comercial de prueba antes de IVA: Gratis, Personal 149, Pro 299, Despacho 799 MXN/mes. Sin pago ni suscripción.
+- Retenciones: simulación acotada a PF RESICO → PM y casos explícitos; no declaración ni PAC. LISR 113-E, 113-J y 206; LIVA 1-A; RIVA 3; RMF 2026. Referencia de umbrales 2027: decreto DOF 13/11/2026, código 5803758 (revalidar vigencia antes del piloto). Revisión fiscal profesional requerida.
+
+## Acreditar
+- npm run check: sintaxis JS, lista de artefactos, ausencia estática de llamadas de red/persistencia/patrones de secretos, política CSP restrictiva.
+- npm test: 14 pruebas unitarias, incluidas cuatro combinaciones tipo/ejercicio, escenarios de retención, negatividad, XML mediante DOM stub y XLSX texto.
+- npm run build: 6 archivos allowlist y manifest.json con SHA256.
+- HTTP local: ejecutar node scripts/http-test.mjs después de npm run build; valida los seis recursos, headers, 404 de rutas no publicadas y 405 a POST. El modo QA no tiene endpoints con datos.
+- E2E navegador: no acreditado hasta ejecutar navegador real (la máquina de trabajo no contiene binario operativo). El archivo test/browser-qa.py contiene las pruebas automatizadas para escritorio y móvil. El pipeline remoto intenta ejecutarlas con Playwright 1.62.0 (dependencia de QA, no incluida en el frontend). El estado final se verifica en GitHub Actions.
+- No afirmar seguridad bancaria, cumplimiento total ni motor fiscal certificado.
+
+## Autorizar (bloqueo)
+NO fusionar ni desplegar al dominio histórico. Para promoción: autorizar el equipo de Vercel propietario, verificar Sandbox separado, integrar BFF y Auth con JWT verificado, RLS A/B y almacenamiento privado, gestión de sesiones, OTP/Turnstile, rate limiting, monitorización, pruebas de carga, accesibilidad, recuperación y dictamen fiscal. Aplicar la lista de 19 controles de RC1, con evidencia por control; una demo estática no acredita seguridad de la futura aplicación multitenant.
+En Supabase: propietario configura credenciales de prueba en Secret Manager/Environment Variables según permisos; no pegar keys en chat, ni llevar service_role al cliente. Ejecutar inicialmente consultas de esquema *solo lectura*. No ejecutar migraciones sin backup y aprobación.
+El propietario del producto aprueba los cambios antes de fusionar; contador valida reglas; responsable de seguridad aprueba controles; staging valida E2E antes de promover.
+
+## Aprender
+- Revisión visual de evidencias CI: el elemento progress vertical desbordaba la gráfica. Se sustituyó por barras acotadas con alturas estáticas y se añadió comprobación real de geometría en escritorio y móvil.
+- Primer pipeline remoto: Node descubría scripts/http-test.mjs antes del build. Corrección: limitar npm test a test/*.test.js y ejecutar el HTTP smoke test después de compilar. Reproducción limpia local exit 0.
+- Sesiones de prueba: 30–50 PF y 5 contadores, en entorno privado, sin datos reales al comienzo.
+- Medir tiempo a primer valor, porcentaje que importa y exporta, revisiones completadas, errores de cálculo frente a casos dorados, retención, CAC/margen y disposición de pago.
+- Registrar observaciones con reproducción, cambio mínimo, prueba y evidencia. No prometer porcentajes de ahorro sin medición.
+- Reversibilidad: la candidatura vive en qa/aliado360; eliminar o revertir la rama/PR si no se autoriza, sin tocar main o dominio existente.
