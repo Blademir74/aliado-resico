@@ -1,7 +1,7 @@
-name: Aliado RESICO RC2 QA
+name: Aliado RESICO Portal QA
 on:
   push:
-    branches: ['qa/aliado360-rc2']
+    branches: ['qa/aliado360-rc2', 'qa/aliado360-rc4']
     paths: ['qa/aliado360/**', '.github/workflows/aliado-rc2-qa.yml']
   pull_request:
     paths: ['qa/aliado360/**', '.github/workflows/aliado-rc2-qa.yml']
@@ -45,7 +45,7 @@ jobs:
       - name: Save synthetic browser evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: aliado-rc2-browser-evidence
+          name: aliado-portal-browser-evidence
           path: qa/aliado360/browser-evidence/
           retention-days: 7
           if-no-files-found: error
