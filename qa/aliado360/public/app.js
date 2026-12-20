@@ -2,11 +2,12 @@ import {threshold} from './fiscal-core.js';
 import {retentionPreview,guidance} from './rules.js';
 import {parseCfdi,makeWorkbook,tableRows} from './cfdi.js';
 import {monthlyClosing,closingReport,CLOSE_STATUS} from './closing.js';
+import {accountRequest} from './account.js';
 
 const $=id=>document.getElementById(id);
 const money=x=>new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',maximumFractionDigits:2}).format(x);
 const fmt=x=>new Intl.NumberFormat('es-MX',{maximumFractionDigits:1}).format(x);
-const routeNames={inicio:'Inicio',cierre:'Cierre mensual',bunker:'Búnker LISR',conector:'Conector SAT',facturacion:'Facturación',carpeta:'Carpeta fiscal',radar:'Radar CFF',asistente:'Asistente fiscal',planes:'Planes y acceso'};
+const routeNames={inicio:'Inicio',cierre:'Cierre mensual',bunker:'Búnker LISR',conector:'Conector SAT',facturacion:'Facturación',carpeta:'Carpeta fiscal',radar:'Radar CFF',asistente:'Asistente fiscal',planes:'Planes y acceso',cuenta:'Mi cuenta'};
 const states={DENTRO_LIMITES:'Dentro del límite',PREVENTIVO:'Prevención',ALTO:'Riesgo alto',CRITICO:'Riesgo crítico',EN_LIMITE:'En el límite',EXCEDE_LIMITE:'Límite excedido'};
 const statusClass=s=>['CRITICO','EN_LIMITE','EXCEDE_LIMITE'].includes(s)?'danger':['PREVENTIVO','ALTO'].includes(s)?'warn':'';
 const checkItems=[
@@ -18,7 +19,11 @@ const checkItems=[
 ];
 const fresh=()=>({person:'PF',year:2026,income:1428000,period:'2026-12',rfc:'AAA010101AAA',rows:[],review:{},wizard:{mixed:'unknown',partners:'unknown',digital:'unknown'},docs:{},invoice:{service:'HONORARIOS',subtotal:10000,ivaRate:16},question:'',plan:'',custom:false});
 let state=fresh(),current='',generation=0;
-let closeInput=null,closeResult=null;
+let closeInput=null,closeResult=null,hasSession=false,accountBusy=false,storedVersion=null,authEpoch=0;
+function clearPrivate(){state=fresh();closeInput=null;closeResult=null;storedVersion=null;generation++;}
+function refreshAccess(){if($('account-link'))$('account-link').textContent=hasSession?'Mi cuenta · sesión activa':'Mi cuenta';if(current==='cierre'&&$('close-save'))updateStorageButtons();}
+function accountExpired(){hasSession=false;authEpoch++;clearPrivate();refreshAccess();if(current==='cierre'){navigate();status('close-message','Sesión terminada. Inicia sesión y recupera tu cierre guardado.');}}
+function updateStorageButtons(){if(!$('close-save'))return;$('close-save').disabled=!hasSession||!closeInput||accountBusy;$('close-load').disabled=!hasSession||accountBusy; if($('close-login'))$('close-login').hidden=hasSession;for(const el of $('close-form').querySelectorAll('input,button'))el.disabled=accountBusy;}
 const h=(title,description,action='')=>`<div class="headline"><div><h1>${title}</h1><p>${description}</p></div>${action}</div>`;
 const link=(route,text,cls='primary')=>`<a class="${cls}" href="#${route}">${text} <span aria-hidden="true">↗</span></a>`;
 const tag=(s,cls='neutral')=>`<span class="tag ${cls}">${s}</span>`;
@@ -36,7 +41,7 @@ function renderHome(){
  <div class="grid two"><section class="panel"><div class="panel-top"><div><h2>Tu siguiente paso</h2><p class="subtle">Completa las tareas que necesitas antes de revisar tus impuestos.</p></div>${tag('Revisión manual')}</div><div class="task-list">${task('cierre','✓','Prepara tu cierre mensual','Concilia cobros, retenciones y cifras del SAT.')}
 ${task('conector','⇄','Organiza tus CFDI','Importa XML y prepara un papel de trabajo en Excel.')}${task('bunker','◉','Verifica tu margen RESICO','Simula el límite de ingresos de tu ejercicio.')}${task('radar','◎','Revisa tu salud fiscal','Buzón, e.firma y datos fiscales.','gold-icon')}${task('carpeta','▱','Prepara tu expediente','Ordena lo que compartirás con tu contador.')}</div></section>
  <section class="panel"><div class="panel-top"><div><h2>Ejemplo de actividad</h2><p class="subtle">Ingresos mensuales ilustrativos · jul–dic 2026</p></div>${tag('Demo')}</div><div class="chart" aria-label="Gráfico de ingresos ficticios de julio a diciembre: 180, 240, 190, 310, 280 y 228 mil pesos">${[180,240,190,310,280,228].map((n,i)=>`<div class="bar" role="img" aria-label="${['Jul','Ago','Sep','Oct','Nov','Dic'][i]}: ${n} mil pesos"><span class="bar-fill bar-h-${n}" aria-hidden="true"></span></div>`).join('')}</div><div class="months">${['Jul','Ago','Sep','Oct','Nov','Dic'].map(m=>`<span>${m}</span>`).join('')}</div><div class="keyline"><span>Conector SAT</span>${tag('Importación local')}</div><div class="keyline"><span>OCR, IA y timbrado</span>${tag('No conectados','warn')}</div></section></div>
- ${notice('Entorno QA: no está conectado al SAT ni a Supabase. Usa exclusivamente información ficticia. Los importes, listas y cálculos son orientativos.')}
+ ${notice('Entorno de piloto: no se conecta al SAT. Usa datos ficticios hasta activar y acreditar el acceso protegido. Los importes, listas y cálculos son orientativos.')}
  </div>`;
 }
 function renderClosing(){
@@ -55,11 +60,11 @@ function renderClosing(){
  <div class="field full"><label class="check-item close-check"><input id="close-reconciled" type="checkbox" ${f.reconciled?'checked':''}><span>Revisé cobros, REP, cancelaciones, retenciones y que no hay duplicados. Los importes son MXN sin IVA (salvo la retención ISR).</span></label></div>
  <div class="actions"><button class="primary" type="submit">Preparar cierre</button><button id="close-example" type="button" class="secondary">Cargar caso ficticio</button></div>
  </form><p id="close-message" role="status" class="status"></p></section>
- <section class="panel"><div class="panel-top"><div><h2>Papel de trabajo</h2><p class="subtle">Sin envío al SAT · Sin cálculo de IVA</p></div>${tag('Preliminar','warn')}</div><div id="close-result" aria-live="polite"></div><div class="actions"><button class="secondary" id="close-download" type="button" disabled>Descargar revisión TXT</button></div></section></div>
+ <section class="panel"><div class="panel-top"><div><h2>Papel de trabajo</h2><p class="subtle">Sin envío al SAT · Sin cálculo de IVA</p></div>${tag('Preliminar','warn')}</div><div id="close-result" aria-live="polite"></div><div class="actions"><button class="secondary" id="close-download" type="button" disabled>Descargar revisión TXT</button><button class="primary" id="close-save" type="button" disabled>Guardar cierre</button><button class="secondary" id="close-load" type="button" disabled>Recuperar cierre del periodo</button><a id="close-login" href="#cuenta" class="link-button">Inicia sesión para guardar</a></div></section></div>
  <section class="panel"><div class="panel-top"><div><h2>Documentos de referencia de esta sesión</h2><p class="subtle">Los XML no prueban por sí solos el cobro ni su vigencia.</p></div>${tag(state.period)}</div><div class="keyline"><span>CFDI en memoria (no sumados a la base)</span><strong>${state.rows.length}</strong></div>${link('conector','Ir a Conector SAT','link-button')}${notice('Usa exclusivamente datos ficticios en QA. El papel de trabajo no confirma inscripción, declaración, vigencia ni saldo a favor. Para 2027 la tabla legal rige desde enero; las reglas operativas quedan por revisar. PM, IVA y regímenes especiales requieren validación independiente.')}</section></div>`;
 }
 function showClosing(){
- const target=$('close-result'),button=$('close-download');
+ const target=$('close-result'),button=$('close-download');updateStorageButtons();
  target.replaceChildren();button.disabled=!closeResult||closeResult.gross===null;
  if(!closeResult){target.textContent='Captura y revisa los datos para preparar la estimación. No se utilizarán los importes brutos de CFDI.';return;}
  const r=closeResult, rows=[['Base mensual sin IVA',money(r.base/100)],['Acumulado anual informado',money(r.annual/100)],['Límite anual del ejercicio',money(r.limit/100)],['Base SAT capturada',r.sat===null?'No contrastada':money(r.sat/100)],['Diferencia base vs SAT',r.delta===null?'No determinada':money(r.delta/100)]];
@@ -67,6 +72,12 @@ function showClosing(){
  const headline=document.createElement('p');headline.className='notice '+(r.status==='LISTO_PARA_REVISION'?'':'warn');headline.textContent=CLOSE_STATUS[r.status];target.append(headline);
  for(const [label,value] of rows){const line=document.createElement('div');line.className='keyline';const l=document.createElement('span'),v=document.createElement('strong');l.textContent=label;v.textContent=value;line.append(l,v);target.append(line);}
  const note=document.createElement('p');note.className='field-help';note.textContent='Regla '+r.rule+' · LISR arts. 113-E, 113-J. La tasa única aplica a toda la base. El resultado no es declaración ni saldo certificado.';target.append(note);if(r.period.startsWith('2027-')){const future=document.createElement('p');future.className='notice warn';future.textContent='Tabla 2027: vigencia desde 1 de enero de 2027, DOF 13/11/2026. Revisar reglas operativas aplicables al periodo antes de declarar.';target.append(future);}
+}
+function renderAccount(){
+ return h('Mi cuenta','Acceso privado al cierre de tu negocio.')+
+ `<section class="panel"><h2>${hasSession?'Sesión activa':'Iniciar sesión'}</h2><p class="subtle">${hasSession?'Puedes guardar y recuperar tus cierres. La sesión tiene duración limitada.':'Acceso para cuentas de prueba existentes. El registro y recuperación de contraseña se habilitarán después de la validación del piloto.'}</p>
+ ${hasSession?'<div class="actions"><button id="sign-out" class="secondary" type="button">Cerrar sesión</button><a href="#cierre" class="primary">Ir al cierre mensual</a></div>':'<form id="login-form" class="form-grid"><div class="field full"><label for="account-email">Correo electrónico</label><input id="account-email" type="email" autocomplete="username" maxlength="254" required></div><div class="field full"><label for="account-password">Contraseña</label><input id="account-password" type="password" autocomplete="current-password" maxlength="128" required></div><div class="actions"><button id="sign-in" type="submit" class="primary">Iniciar sesión</button></div></form>'}
+ <p id="account-status" role="status" class="status"></p>${notice('No compartas tu e.firma, certificados ni contraseñas del SAT. Esta cuenta es independiente del SAT. Sin conexión oficial ni declaraciones.')}</section>`;
 }
 function renderBunker(){
  const t=threshold(state.person,state.income,state.year);
@@ -84,7 +95,7 @@ function renderRadar(){return h('Radar CFF','Revisa pendientes digitales y el es
 const topics=[['límite','¿Cuál es mi límite de ingresos RESICO?'],['retención','¿Qué retenciones aplican si facturo a una empresa?'],['IVA','¿Puedo acreditar IVA de mis gastos?'],['anual','¿Cuándo debo revisar mi declaración anual?'],['Buzón','¿Qué debo revisar en mi Buzón Tributario?'],['firma','¿Cómo verifico mi e.firma?']];
 function renderAssistant(){return h('Asistente fiscal','Orientación inicial con reglas de referencia; sin enviar preguntas a una IA externa.')+`<div class="grid equal"><section class="panel"><h2>Elige una duda frecuente</h2><p class="subtle">Las respuestas son educativas, requieren revisión individual y no constituyen dictamen.</p><div class="questions">${topics.map(([id,label])=>`<button class="question" data-topic="${id}" type="button">${label}</button>`).join('')}</div><p class="field-help">Gemini/WhatsApp no están conectados en QA.</p></section><section class="panel answer"><div class="panel-top"><div><h2>Orientación</h2><p class="subtle">Motor de reglas · 2026/2027</p></div>${tag('No es IA','neutral')}</div><div id="answer" aria-live="polite"></div></section></div>`;}
 function renderPlans(){return h('Planes y acceso','Propuesta comercial para un piloto. Sin cobro, suscripción ni promesas de funciones aún no verificadas.')+`<div class="stack"><div class="grid four">${[['Gratis',0,'Control esencial',['Simulador','Guías fiscales','Diagnóstico inicial']],['Personal',149,'Ordena tu actividad',['Importación XML','Alertas','Expediente']],['Pro',299,'Herramientas avanzadas',['Conciliación','OCR y WhatsApp sujetos a integración','Soporte ampliado']],['Despacho',799,'Para contadores',['Cartera acotada','Permisos por RFC','Gestión colaborativa']]].map(([name,price,desc,features])=>`<section class="panel price-card ${name==='Personal'?'featured':''}"><h2>${name}</h2><p class="subtle">${desc}</p><div class="price">${money(price)}<small>/mes</small></div><div class="caption subtle">MXN ${price?'más IVA':'sin costo'} · propuesta</div><ul>${features.map(f=>`<li>${f}</li>`).join('')}</ul><button type="button" class="secondary" data-plan="${name}">Me interesa ${name}</button></section>`).join('')}</div><div id="plan-result" class="notice" role="status">Selecciona un plan para indicar tu preferencia en esta demostración. No se envía ni guarda.</div>${notice('El alcance, límites de uso y precios finales se validarán con el piloto. El precio total e impuestos se mostrarán de forma explícita antes de cualquier contratación.')}</div>`;}
-const renders={inicio:renderHome,cierre:renderClosing,bunker:renderBunker,conector:renderConnector,facturacion:renderInvoice,carpeta:renderFolder,radar:renderRadar,asistente:renderAssistant,planes:renderPlans};
+const renders={cuenta:renderAccount,inicio:renderHome,cierre:renderClosing,bunker:renderBunker,conector:renderConnector,facturacion:renderInvoice,carpeta:renderFolder,radar:renderRadar,asistente:renderAssistant,planes:renderPlans};
 function navigate(){
  const next=location.hash.slice(1);current=Object.hasOwn(renders,next)?next:'inicio';generation++;
  $('crumb').textContent=routeNames[current];document.title=routeNames[current]+' | Aliado RESICO 360';
@@ -109,12 +120,43 @@ function showAnswer(){const a=$('answer');a.replaceChildren();if(!state.question
 function bind(){
  if(current==='cierre'){
  const read=()=>({period:$('close-period').value,pue:$('close-pue').value,ppd:$('close-ppd').value,prior:$('close-prior').value,retained:$('close-retained').value,sat:$('close-sat').value,ordinary:$('close-ordinary').checked,reconciled:$('close-reconciled').checked});
- const invalidate=()=>{closeInput=null;closeResult=null;showClosing();status('close-message','Datos modificados. Recalcula antes de exportar.');};
+ const invalidate=()=>{if(storedVersion?.period!==$('close-period').value)storedVersion=null;closeInput=null;closeResult=null;showClosing();status('close-message','Datos modificados. Recalcula antes de exportar.');};
  $('close-form').addEventListener('input',invalidate);
  $('close-form').addEventListener('submit',e=>{e.preventDefault();try{const input=read();const result=monthlyClosing(input);closeInput=input;closeResult=result;showClosing();status('close-message','Hoja calculada con datos capturados por ti.');}catch(err){closeInput=null;closeResult=null;showClosing();status('close-message',err.message);}});
  $('close-example').addEventListener('click',()=>{const data={period:'2026-12',pue:'30000',ppd:'20000',prior:'185000',retained:'250',sat:'50000'};for(const [key,value] of Object.entries(data))$('close-'+key).value=value;$('close-ordinary').checked=true;$('close-reconciled').checked=true;invalidate();status('close-message','Caso sintético. Pulsa Preparar cierre para calcular.');});
  $('close-download').addEventListener('click',()=>{if(closeResult&&closeResult.gross!==null)download(closingReport(closeResult),'cierre_ISR_'+closeResult.period+'.txt','text/plain;charset=utf-8');});
+ $('close-save').addEventListener('click',async()=>{
+ if(!hasSession||accountBusy||!closeInput)return;
+ const input={...closeInput},version=storedVersion?.period===input.period?storedVersion.revision:null,epoch=authEpoch,nav=generation;
+ accountBusy=true;updateStorageButtons();status('close-message','Guardando…');
+ try{const d=await accountRequest('save',{body:{input,expectedRevision:version}});
+ if(epoch!==authEpoch)return;storedVersion={period:input.period,revision:d.closing.revision};if(nav===generation&&current==='cierre')status('close-message','Cierre guardado · versión '+d.closing.revision+'.');}
+ catch(e){if(epoch!==authEpoch)return;if(e.status===401){accountExpired();return;}if(nav===generation&&current==='cierre')status('close-message',e.message);}
+ finally{accountBusy=false;refreshAccess();}
+ });
+ $('close-load').addEventListener('click',async()=>{
+ if(!hasSession||accountBusy)return;const period=$('close-period').value,epoch=authEpoch,nav=generation;
+ if(['pue','ppd','prior','retained','sat'].some(k=>$('close-'+k).value!=='')&&!window.confirm('¿Recuperar la versión guardada y reemplazar tu captura actual?'))return;
+ accountBusy=true;updateStorageButtons();status('close-message','Recuperando…');
+ try{const d=await accountRequest('load',{period});if(epoch!==authEpoch||nav!==generation||current!=='cierre'||$('close-period').value!==period)return;
+ if(!d.closing){storedVersion=null;status('close-message','No hay cierre guardado para este periodo.');return;}
+ const data=d.closing.input;const result=monthlyClosing(data);
+ for(const k of ['period','pue','ppd','prior','retained','sat'])$('close-'+k).value=data[k];
+ $('close-ordinary').checked=data.ordinary;$('close-reconciled').checked=data.reconciled;
+ closeInput=data;closeResult=result;storedVersion={period,revision:d.closing.revision};showClosing();status('close-message','Cierre recuperado · versión '+d.closing.revision+'.');}
+ catch(e){if(epoch!==authEpoch)return;if(e.status===401){accountExpired();return;}if(nav===generation&&current==='cierre')status('close-message',e.message);}
+ finally{accountBusy=false;refreshAccess();}
+ });
  showClosing();
+ }else if(current==='cuenta'){
+ const form=$('login-form');if(form)form.addEventListener('submit',async e=>{
+ e.preventDefault();if(accountBusy)return;const email=$('account-email').value.trim(),password=$('account-password').value; $('account-password').value='';
+ accountBusy=true;$('sign-in').disabled=true;status('account-status','Verificando sesión…');
+ try{await accountRequest('login',{body:{email,password}});hasSession=true;authEpoch++;clearPrivate();refreshAccess();location.hash='cierre';if(current==='cierre')navigate();}
+ catch(err){if(current==='cuenta')status('account-status',err.message);}
+ finally{accountBusy=false;if($('sign-in'))$('sign-in').disabled=false;refreshAccess();}
+ });
+ if($('sign-out'))$('sign-out').addEventListener('click',async()=>{if(accountBusy)return;accountBusy=true;$('sign-out').disabled=true;try{await accountRequest('logout',{body:{}});hasSession=false;authEpoch++;clearPrivate();refreshAccess();navigate();status('account-status','Sesión cerrada.');}catch{if(current==='cuenta')status('account-status','No se pudo cerrar la sesión. Intenta de nuevo.');}finally{accountBusy=false;if($('sign-out'))$('sign-out').disabled=false;}});
  }else if(current==='bunker'){
  $('bunker-form').addEventListener('submit',e=>{e.preventDefault();try{const person=$('person').value,year=Number($('year').value),raw=$('income').value;if(!raw)throw Error();const income=Number(raw);const t=threshold(person,income,year);Object.assign(state,{person,year,income,custom:true});status('bunker-period','Ejercicio '+t.year);status('bunker-percent',fmt(t.percent)+'%');status('bunker-limit',money(t.limit));status('bunker-left',money(t.remaining));const tag=$('bunker-tag');tag.textContent=states[t.state];tag.className='tag '+statusClass(t.state);$('bunker-progress').value=Math.min(100,t.percent);$('bunker-progress').className='progress '+statusClass(t.state);status('bunker-status','Simulación actualizada en esta sesión.');}catch{status('bunker-status','Revisa el monto, tipo de contribuyente y ejercicio.');}});
  $('wizard').addEventListener('submit',e=>{e.preventDefault();state.wizard={mixed:$('mixed').value,partners:$('partners').value,digital:$('digital').value};const list=[];if(state.wizard.mixed!=='no')list.push('Analizar ingresos adicionales y obligaciones independientes.');if(state.wizard.partners!=='no')list.push('Revisar requisitos, restricciones y excepciones societarias.');if(state.wizard.digital!=='yes')list.push('Confirmar e.firma y Buzón ante SAT.');if(!list.length)list.push('Confirmar los demás requisitos del régimen con tu contador.');const target=$('wizard-result');target.replaceChildren();const heading=document.createElement('h3');heading.textContent='Puntos para tu contador';const ul=document.createElement('ul');ul.className='compact-list';for(const item of list){const li=document.createElement('li');li.textContent=item;ul.append(li);}target.append(heading,ul);});
@@ -144,7 +186,8 @@ function bind(){
 }
 $('reset').addEventListener('click',()=>$('reset-dialog').showModal());
 $('cancel-reset').addEventListener('click',()=>$('reset-dialog').close());
-$('confirm-reset').addEventListener('click',()=>{state=fresh();closeInput=null;closeResult=null;generation++;$('reset-dialog').close();if(location.hash==='#inicio')navigate();else location.hash='inicio';});
+$('confirm-reset').addEventListener('click',()=>{clearPrivate();$('reset-dialog').close();if(location.hash==='#inicio')navigate();else location.hash='inicio';});
 document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();$('main').focus();});
 window.addEventListener('hashchange',navigate);
 navigate();
+{const epoch=authEpoch;accountRequest('session').then(()=>{if(epoch!==authEpoch||accountBusy)return;hasSession=true;refreshAccess();if(current==='cuenta')navigate();}).catch(()=>{});}

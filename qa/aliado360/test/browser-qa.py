@@ -50,6 +50,35 @@ with sync_playwright() as p:
         page.goto(BASE+"#radar");page.locator("#review-buzon").check();expect(page.locator("#review-count")).to_have_text("1 / 5")
         page.goto(BASE+"#asistente");page.get_by_role("button",name="¿Cuál es mi límite de ingresos RESICO?").click();expect(page.locator("#answer")).to_contain_text("5 millones")
         page.goto(BASE+"#planes");page.get_by_role("button",name="Me interesa Personal").click();expect(page.locator("#plan-result")).to_contain_text("Personal")
+        # Synthetic HTTP fixture for browser integration; separate from server contract tests and actual SQL.
+        saved={"closing":None};session={"active":False}
+        def mock_api(route):
+            from urllib.parse import urlparse,parse_qs
+            action=parse_qs(urlparse(route.request.url).query).get("action",[""])[0]
+            if action=="session":route.fulfill(status=200 if session["active"] else 401,json={"authenticated":session["active"]})
+            elif action=="login":
+                session["active"]=True;route.fulfill(status=200,json={"authenticated":True})
+            elif action=="logout":
+                session["active"]=False;route.fulfill(status=200,json={"authenticated":False})
+            elif not session["active"]:route.fulfill(status=401,json={"error":"Inicia sesión."})
+            elif action=="save":
+                data=route.request.post_data_json;saved["closing"]={"input":data["input"],"revision":1};route.fulfill(status=201,json=saved)
+            elif action=="load":route.fulfill(status=200,json=saved)
+            else:route.fulfill(status=404,json={})
+        page.route("**/api/rc5?*",mock_api)
+        page.goto(BASE+"#cuenta");page.locator("#account-email").fill("qa@example.invalid");page.locator("#account-password").fill("fixture-only")
+        page.get_by_role("button",name="Iniciar sesión").click()
+        expect(page.get_by_role("heading",name="Cierre mensual")).to_be_visible()
+        page.get_by_role("button",name="Cargar caso ficticio").click();page.get_by_role("button",name="Preparar cierre").click()
+        page.get_by_role("button",name="Guardar cierre").click()
+        expect(page.locator("#close-message")).to_contain_text("Cierre guardado")
+        page.reload();expect(page.get_by_role("button",name="Recuperar cierre del periodo")).to_be_enabled()
+        page.get_by_role("button",name="Recuperar cierre del periodo").click()
+        expect(page.locator("#close-message")).to_contain_text("Cierre recuperado")
+        expect(page.locator("#close-result")).to_contain_text("$300.00")
+        page.goto(BASE+"#cuenta");page.get_by_role("button",name="Cerrar sesión").click()
+        expect(page.get_by_role("button",name="Iniciar sesión")).to_be_visible()
+        page.goto(BASE+"#cierre");expect(page.get_by_role("button",name="Guardar cierre")).to_be_disabled()
         assert not errors, errors
         page.goto(BASE+"#inicio");assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         assert page.evaluate("""() => {
@@ -58,6 +87,6 @@ with sync_playwright() as p:
         }"""), "chart bars overflow"
         Path("browser-evidence").mkdir(exist_ok=True)
         page.screenshot(path=f"browser-evidence/dashboard-{width}.png",full_page=True)
-        print(f"E2E {width}x{height}: OK — 8 módulos, planes, cierre y exportación.")
+        print(f"E2E {width}x{height}: OK — 8 módulos, cuenta, cierre, guardado/recuperación simulados y exportación.")
         page.close()
     browser.close()

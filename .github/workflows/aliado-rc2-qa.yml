@@ -1,7 +1,7 @@
 name: Aliado RESICO Portal QA
 on:
   push:
-    branches: ['qa/aliado360-rc2', 'qa/aliado360-rc4']
+    branches: ['qa/aliado360-rc2', 'qa/aliado360-rc4', 'qa/aliado360-rc5']
     paths: ['qa/aliado360/**', '.github/workflows/aliado-rc2-qa.yml']
   pull_request:
     paths: ['qa/aliado360/**', '.github/workflows/aliado-rc2-qa.yml']
@@ -49,3 +49,34 @@ jobs:
           path: qa/aliado360/browser-evidence/
           retention-days: 7
           if-no-files-found: error
+
+  db-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_DB: aliado_rc5_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ephemeral-ci-only
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aliado_rc5_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: PostgreSQL period ownership and rollback
+        working-directory: qa/aliado360/db
+        env:
+          DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$DB_CONTAINER"
+          runner() { docker exec -i "$DB_CONTAINER" psql -X -U postgres -d aliado_rc5_ci -v ON_ERROR_STOP=1; }
+          runner < 00_ci_auth_stub.sql
+          runner < 01_monthly_closures.sql
+          runner < 02_rls_rollback.sql
+          runner < 03_verify.sql
+          runner < 04_ci_assert.sql

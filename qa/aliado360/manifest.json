@@ -1,12 +1,13 @@
 {
-  "version": "7.4.0-qa.4",
+  "version": "7.5.0-qa.5",
   "files": {
-    "index.html": "73c07154cb8f0e851d0534c3e4b768215398958b5ef28c433711b92463d33e90",
+    "index.html": "b5dd32676f46233feac347a45cd67b9c810721cc43ba05bcfdac3d6b7bb9010b",
     "styles.css": "47aadf67792fe7c37ed1744d9b31cc5aef70b60065b37589f3ac9c6dbf155d0d",
-    "app.js": "1cedf82250a47765e861f3d0ff2462882171c7af4d74634bf31bbe8913dff989",
+    "app.js": "66c94143b928637c72819e19ad0c232c7d0937676d157abc512700c89006def5",
     "fiscal-core.js": "3b2cca0bc56e609ec2069f3744d9c89648270e4d1a94b12383df04438adfa238",
     "rules.js": "56c7f23b2d60e326741c103d260d83ea97c43f8addf8d4b720da86b1ec50eb1a",
     "cfdi.js": "0e148bde4b39406f6ef448aab5a6d6f9a35390243b7ba3c34998f84ce44e777a",
-    "closing.js": "e703b1327ecead7dc8cec1f9518c3f60b0a7103b688645ba0d9689a57ccc0177"
+    "closing.js": "e703b1327ecead7dc8cec1f9518c3f60b0a7103b688645ba0d9689a57ccc0177",
+    "account.js": "2bf371b58dfe1cff0d55ab476ed79583ca9c9dbdf7450679f883c7c66c4cb04d"
   }
 }
