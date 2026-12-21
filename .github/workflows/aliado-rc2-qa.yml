@@ -80,3 +80,13 @@ jobs:
           runner < 02_rls_rollback.sql
           runner < 03_verify.sql
           runner < 04_ci_assert.sql
+          runner < 00b_ci_legacy_stub.sql
+          runner < 07_legacy_crud_rollback.sql
+          runner < 05_legacy_least_privilege.sql
+          runner < 06_legacy_assert.sql
+          runner < 07_legacy_crud_rollback.sql
+          runner < 06_legacy_assert.sql
+          runner <<'SQL'
+          select 'LEGACY_ZERO_FIXTURES_OK' as result where (select count(*) from public.conversations)=0 and (select count(*) from public.audit_log)=0;
+          do $ begin if (select count(*) from public.conversations)<>0 or (select count(*) from public.audit_log)<>0 then raise exception 'fixture residue'; end if; end $;
+          SQL
