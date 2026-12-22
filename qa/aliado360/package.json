@@ -1,7 +1,7 @@
 {
   "name": "aliado-resico-360-qa",
   "private": true,
-  "version": "7.6.0-qa.6",
+  "version": "7.7.0-qa.7",
   "type": "module",
   "engines": {
     "node": "24.x"
@@ -10,6 +10,7 @@
     "test": "node --test test/*.test.js",
     "build": "node scripts/build.mjs",
     "qa": "node scripts/serve.mjs",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "smoke": "node scripts/deployment-smoke.mjs"
   }
 }

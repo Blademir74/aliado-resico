@@ -4,7 +4,7 @@ const select='period_start,pue_cents,ppd_cents,prior_cents,retained_cents,sat_ce
 const periodRx=/^202[67]-(0[1-9]|1[0-2])$/;
 const jwtRx=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const apiError=(status,message)=>Object.assign(new Error(message),{status});
-function config(env){
+export function config(env){
  // Fail closed unless the operator explicitly enables this exact sandbox.
  const url=env.SUPABASE_URL, key=env.SUPABASE_PUBLISHABLE_KEY;
  if(url!=='https://muwhpvdillphgkuwsaec.supabase.co'||typeof key!=='string'||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))throw apiError(503,'Integración no configurada.');
