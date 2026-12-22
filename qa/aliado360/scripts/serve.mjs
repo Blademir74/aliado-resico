@@ -5,7 +5,7 @@ const localHandler=createHandler({env:{},allowedOrigin:'http://127.0.0.1:'+Strin
 const config=JSON.parse(await fs.readFile('vercel.json','utf8'));
 const headers=Object.fromEntries(config.headers[0].headers.map(({key,value})=>[key,value]));
 const types={html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8'};
-const files=new Set(['index.html','styles.css','app.js','fiscal-core.js','rules.js','cfdi.js','closing.js','account.js']);
+const files=new Set(['index.html','styles.css','app.js','fiscal-core.js','rules.js','cfdi.js','closing.js','account.js','reconcile.js']);
 createServer(async(req,res)=>{
  try{if(new URL(req.url,'http://127.0.0.1').pathname==='/api/rc5')return await localHandler(req,res);if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,headers);return res.end();}
  const url=new URL(req.url,'http://127.0.0.1');const file=url.pathname==='/'?'index.html':url.pathname.slice(1);

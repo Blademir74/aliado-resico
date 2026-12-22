@@ -1,6 +1,8 @@
 """Run manually after npm run build; npm run qa must be running. Requires Playwright & Chromium."""
 from playwright.sync_api import sync_playwright, expect
 import os
+import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 BASE=os.environ.get("ALIADO_QA_URL","http://127.0.0.1:4173")
 with sync_playwright() as p:
@@ -43,8 +45,34 @@ with sync_playwright() as p:
         page.goto(BASE+"#conector");page.get_by_role("button",name="Cargar ejemplo").click()
         expect(page.locator("#xml-status")).to_contain_text("3 XML sintéticos")
         expect(page.locator("#xml-table tbody tr")).to_have_count(3)
+        expect(page.locator("#rep-table tbody tr")).to_have_count(1)
+        expect(page.locator("#reconcile-summary")).to_contain_text("$580.00")
+        expect(page.locator("#rep-table")).to_contain_text("Vínculo y cadena conciliables")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         with page.expect_download() as d: page.get_by_role("button",name="Exportar Excel").click()
         assert d.value.suggested_filename.endswith(".xlsx")
+        with zipfile.ZipFile(d.value.path()) as z:
+            assert z.testzip() is None
+            ns={"s":"http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+            assert [n.attrib["name"] for n in ET.fromstring(z.read("xl/workbook.xml")).findall(".//s:sheet",ns)]==["CFDI por revisar","Conciliación REP","Control y alcance"]
+            for i in range(1,4):
+                root=ET.fromstring(z.read(f"xl/worksheets/sheet{i}.xml"))
+                assert not root.findall(".//s:f",ns)
+        # Actual browser file selection, namespace parsing, duplicate and rejected XML.
+        src='<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Fecha="2026-12-01T12:00:00" TipoDeComprobante="I" MetodoPago="PUE" Moneda="MXN" Total="100.00"><cfdi:Emisor Rfc="AAA010101AAA"/><cfdi:Receptor Rfc="BBB010101BBB"/><cfdi:Complemento><tfd:TimbreFiscalDigital UUID="00000000-0000-4000-8000-000000000006"/></cfdi:Complemento></cfdi:Comprobante>'
+        payload=lambda n,s: {"name":n,"mimeType":"application/xml","buffer":s.encode()}
+        page.locator("#sat-rfc").fill("AAA010101AAA")
+        page.locator("#sat-month").fill("2026-12")
+        page.locator("#sat-files").set_input_files([payload("a.xml",src),payload("b.xml",src),payload("bad.xml","<!DOCTYPE x><x/>"),payload("wrong.xml",src.replace("2026-12-01","2026-02-30"))])
+        page.get_by_role("button",name="Analizar XML").click()
+        expect(page.locator("#xml-status")).to_contain_text("1 duplicados · 0 conflictos · 2 rechazados")
+        expect(page.locator("#reconcile-summary")).to_contain_text("No totalizar: lote incompleto")
+        page.locator("#sat-files").set_input_files([payload("a.xml",src),payload("b.xml",src.replace("100.00","200.00"))])
+        page.get_by_role("button",name="Analizar XML").click()
+        expect(page.locator("#xml-status")).to_contain_text("1 conflictos")
+        page.get_by_role("button",name="Limpiar").click()
+        expect(page.locator("#export")).to_be_disabled()
+
         page.goto(BASE+"#facturacion");expect(page.locator("#invoice-result")).to_contain_text("10,408.33")
         page.goto(BASE+"#carpeta");page.locator("#doc-constancia").check();expect(page.locator("#doc-status")).to_contain_text("1 de 5")
         page.goto(BASE+"#radar");page.locator("#review-buzon").check();expect(page.locator("#review-count")).to_have_text("1 / 5")

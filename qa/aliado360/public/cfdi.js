@@ -1,3 +1,4 @@
+import {paymentRows,controlRows} from './reconcile.js';
 /* Local-only CFDI inspection; never submits files, credentials or results. */
 const NS='http://www.sat.gob.mx/cfd/4', TIMBRE='http://www.sat.gob.mx/TimbreFiscalDigital';
 const RFC=/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
@@ -38,14 +39,17 @@ function zip(files){
  const end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,central.length,true);e.setUint16(10,central.length,true);e.setUint32(12,centralSize,true);e.setUint32(16,offset,true);
  const out=new Uint8Array(offset+centralSize+22);let at=0;for(const a of [...local,...central,end]){out.set(a,at);at+=a.length;}return out;
 }
-export function makeWorkbook(rows){
+export function makeWorkbook(rows,ledger=null){
  const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main', rel='http://schemas.openxmlformats.org/package/2006/relationships', od='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
- const cells=tableRows(rows).map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="inlineStr"><is><t>'+escapeXml(v)+'</t></is></c>').join('')+'</row>').join('');
- return zip({
- '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+ const sheets=[{name:'CFDI por revisar',rows:tableRows(rows)}];
+ if(ledger)sheets.push({name:'Conciliación REP',rows:paymentRows(ledger)},{name:'Control y alcance',rows:controlRows(ledger)});
+ const worksheet=rows=>rows.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="inlineStr"><is><t>'+escapeXml(v)+'</t></is></c>').join('')+'</row>').join('');
+ const files={
+ '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+sheets.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>',
  '_rels/.rels':'<Relationships xmlns="'+rel+'"><Relationship Id="rId1" Type="'+od+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
- 'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="'+od+'"><sheets><sheet name="CFDI por revisar" sheetId="1" r:id="rId1"/></sheets></workbook>',
- 'xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+rel+'"><Relationship Id="rId1" Type="'+od+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
- 'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+ns+'"><sheetData>'+cells+'</sheetData></worksheet>'
- });
+ 'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="'+od+'"><sheets>'+sheets.map((s,i)=>'<sheet name="'+escapeXml(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>',
+ 'xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+rel+'">'+sheets.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+od+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'</Relationships>'
+ };
+ for(const [i,s] of sheets.entries())files['xl/worksheets/sheet'+(i+1)+'.xml']='<worksheet xmlns="'+ns+'"><sheetData>'+worksheet(s.rows)+'</sheetData></worksheet>';
+ return zip(files);
 }
