@@ -1,0 +1,3 @@
+select c.relrowsecurity,c.relforcerowsecurity,has_table_privilege('anon',c.oid,'SELECT') anon_select,has_table_privilege('authenticated',c.oid,'DELETE') auth_delete,has_table_privilege('authenticated',c.oid,'TRUNCATE') auth_truncate,has_column_privilege('authenticated',c.oid,'user_id','INSERT') auth_insert_owner,has_column_privilege('authenticated',c.oid,'revision','UPDATE') auth_update_revision from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='resico_monthly_closures';
+select count(*) as test_rows from public.resico_monthly_closures;
+select count(*) as policy_count from pg_policies where schemaname='public' and tablename='resico_monthly_closures';
