@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-const FILES=['account.js','app.js','cfdi.js','closing.js','fiscal-core.js','index.html','reconcile.js','rules.js','styles.css'];
+const FILES=['account.js','app.js','cfdi.js','closing.js','fiscal-core.js','index.html','marca.svg','reconcile.js','rules.js','styles.css'];
 export function deploymentOrigin(value,local=false){
  const u=new URL(value);
  assert(!u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==='/', 'Requiere URL raíz sin credenciales, parámetros ni fragmentos');

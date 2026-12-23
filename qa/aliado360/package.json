@@ -1,7 +1,7 @@
 {
   "name": "aliado-resico-360-qa",
   "private": true,
-  "version": "7.7.0-qa.7",
+  "version": "7.8.0-qa.8",
   "type": "module",
   "engines": {
     "node": "24.x"
