@@ -100,3 +100,11 @@ El propietario del producto aprueba los cambios antes de fusionar; contador vali
 - Acreditar: verificar check, tests, build y smoke HTTP; ejecutar E2E en 1440 y 390 px, comprobar imagen, porcentaje, estados y barras, revisar capturas. Si no arranca Chromium local, recurrir a CI y no afirmar acreditación visual hasta ver su resultado.
 - Autorizar: Preview RC8 solamente; sin aprobación de producción. Configurar protección del despliegue, autenticar dos perfiles sintéticos, acreditar aislamiento y restauración, revisión fiscal y privacidad; plan de Vercel apto para actividad comercial.
 - Aprender: ver `RC8_PILOTO_100.md`; la versión de marca no equivale a un producto fiscal certificado ni a captar 100 clientes. Evaluar tasa de activación, conversión y tiempo real de cierre con cohortes consentidas; cualquier claim se medirá antes de publicarlo.
+
+## RC8-AUTH — puerta de dos cuentas reales (22/12/2026)
+- Observar: sandbox existente activo, 11 tablas públicas RLS, 0 buckets públicos; alerta de protección de contraseñas filtradas deshabilitada. Cierres RLS+FORCE, privilegios mínimos, tres políticas de propietario. SQL A/B rollback en BD real verificado, cero cierres posteriores; cuenta preexistente intacta. JWT de SQL son claims simulados, no Auth.
+- Igualar: Preview protegido, SHA inmutable y variables solo Preview; dos cuentas synthetic example.com creadas por propietario en Auth.
+- Mejorar: `scripts/auth-live-qa.mjs` y wrapper PowerShell con entrada enmascarada, destinos fijados, no redirecciones ni secreto en logs; sin cambios runtime ni de DB.
+- Acreditar: 65/65 pruebas locales, 5 controles del propio verificador, incluyendo rechazo por replay. Pendiente ejecución viva con dos JWT reales. Ver `AUTH_LIVE_GATE.md` para instrucciones, evidencia, matriz de 19 puntos y limpieza específica.
+- Autorizar: NO GO producción hasta evidencia A/B, revocación del JWT en BFF y Data API, restore, seguridad y controles comerciales. No promover por una prueba simulada. No tocar main ni Chilpancingo.
+- Aprender: la cookie borrada y logout upstream no garantizan revocación del access token; probar repetición del token y dar prioridad al guard de sesión activa si el proveedor conserva JWT hasta expiración. 
