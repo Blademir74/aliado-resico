@@ -5,7 +5,7 @@ export function deploymentOrigin(value,local=false){
  const u=new URL(value);
  assert(!u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==='/', 'Requiere URL raíz sin credenciales, parámetros ni fragmentos');
  if(local)assert(u.protocol==='http:'&&u.hostname==='127.0.0.1'&&u.port,'QA local: solo 127.0.0.1 con puerto');
- else assert(u.protocol==='https:'&&u.hostname.endsWith('.vercel.app')&&!u.port,'Solo HTTPS en un despliegue *.vercel.app');
+ else assert(u.protocol==='https:'&&!u.port&&(u.hostname==='aliadoresico.vercel.app'||/^aliadoresico-(?:git-qa-aliado360-rc5|[a-z0-9]{8,16})-blademirs-projects\.vercel\.app$/.test(u.hostname)),'Solo HTTPS del proyecto aliadoresico');
  return u.origin;
 }
 const digest=b=>createHash('sha256').update(b).digest('hex');
@@ -14,6 +14,7 @@ export async function probeDeployment({base,manifest,expectedCommit,expectConfig
  assert(['configured','unconfigured'].includes(expectConfig),'Estado esperado de configuración inválido');
  assert(local||/^[a-f0-9]{40}$/.test(expectedCommit||''),'Indica SHA completo acreditado mediante ALIADO_EXPECTED_COMMIT');
  assert(!local||!bypass,'No se envía bypass a entorno local');
+ assert(!bypass||/^https:\/\/aliadoresico-[a-z0-9]{8,16}-blademirs-projects\.vercel\.app$/.test(origin),'Bypass solo en Preview único del proyecto');
  assert.deepEqual(Object.keys(manifest.files).sort(),FILES,'Manifiesto inesperado');
  assert(/^[0-9]+\.[0-9]+\.[0-9]+-qa\.[0-9]+$/.test(manifest.version),'Versión QA inválida');
  let count=0;

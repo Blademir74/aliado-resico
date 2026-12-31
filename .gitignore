@@ -1,2 +1,15 @@
 .vercel
 .env*
+# Fiscal credentials, private keys and certificate containers must not enter Git.
+*.key
+*.cer
+*.pem
+*.p12
+*.pfx
+*.p7b
+*.jks
+*.keystore
+*.key.*
+*service-account*.json
+# Local QA evidence may contain sensitive browser output.
+browser-evidence/

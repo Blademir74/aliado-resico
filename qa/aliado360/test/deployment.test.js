@@ -21,16 +21,17 @@ test('health rejects unsupported method and ambiguous query',()=>{
  assert.equal(invoke({VERCEL_GIT_COMMIT_SHA:'not-a-sha'}).body.commit,undefined);
 });
 test('deployment smoke restricts destination and does not forward bypass on local',async()=>{
- for(const url of ['http://aliado.vercel.app','https://vercel.app.evil.example','https://a.vercel.app/path','https://u:p@a.vercel.app','https://a.vercel.app?q=x','https://a.vercel.app:444'])assert.throws(()=>deploymentOrigin(url));
- assert.equal(deploymentOrigin('https://a.vercel.app/'),'https://a.vercel.app');assert.equal(deploymentOrigin('http://127.0.0.1:4173',true),'http://127.0.0.1:4173');
+ for(const url of ['https://a.vercel.app','http://aliado.vercel.app','https://vercel.app.evil.example','https://a.vercel.app/path','https://u:p@a.vercel.app','https://a.vercel.app?q=x','https://a.vercel.app:444'])assert.throws(()=>deploymentOrigin(url));
+ assert.equal(deploymentOrigin('https://aliadoresico.vercel.app/'),'https://aliadoresico.vercel.app');assert.equal(deploymentOrigin('http://127.0.0.1:4173',true),'http://127.0.0.1:4173');
  const manifest=JSON.parse(await fs.readFile('manifest.json','utf8'));
  const request=()=>{throw Error('network not allowed');};
- await assert.rejects(probeDeployment({base:'https://a.vercel.app',manifest,request}),/SHA completo/);
+ await assert.rejects(probeDeployment({base:'https://aliadoresico.vercel.app',manifest,request}),/SHA completo/);
  await assert.rejects(probeDeployment({base:'http://127.0.0.1:4173',manifest,local:true,bypass:'fixture',request}),/No se envía bypass/);
+ for(const base of ['https://aliadoresico.vercel.app','https://aliadoresico-git-qa-aliado360-rc5-blademirs-projects.vercel.app'])await assert.rejects(probeDeployment({base,manifest,expectedCommit:'a'.repeat(40),bypass:'fixture',request}),/Bypass solo en Preview único/);
 });
 test('probe rejects platform protection wall and tampered artifact',async()=>{
  const manifest=JSON.parse(await fs.readFile('manifest.json','utf8'));
- const args={base:'https://a.vercel.app',manifest,expectedCommit:'a'.repeat(40)};
+ const args={base:'https://aliadoresico.vercel.app',manifest,expectedCommit:'a'.repeat(40)};
  await assert.rejects(probeDeployment({...args,request:async()=>new Response('Login',{status:401})}),/HTTP 200/);
  const cfg=JSON.parse(await fs.readFile('vercel.json','utf8'));const headers=Object.fromEntries(cfg.headers[0].headers.map(x=>[x.key,x.value]));
  await assert.rejects(probeDeployment({...args,request:async()=>new Response('altered',{status:200,headers})}),/SHA256 coincide/);

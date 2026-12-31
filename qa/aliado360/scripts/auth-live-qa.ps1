@@ -13,17 +13,22 @@ $oldEncoding=$OutputEncoding
 $exit=2
 try {
   $uri=[Uri]$PreviewUrl
-  if ($uri.Scheme -ne 'https' -or $uri.Host -notmatch '^aliadoresico-[a-z0-9]{8,16}-blademirs-projects\.vercel\.app$' -or $uri.AbsolutePath -ne '/' -or $uri.Query -or $uri.Fragment -or $uri.UserInfo -or -not $uri.IsDefaultPort) { throw 'Usa únicamente URL única del Preview aliadoresico, no URL de rama.' }
+  if ($uri.Scheme -ne 'https' -or $uri.Host -notmatch '^aliadoresico-[a-z0-9]{8,16}-blademirs-projects\.vercel\.app$' -or $uri.AbsolutePath -ne '/' -or $uri.Query -or $uri.Fragment -or $uri.UserInfo -or -not $uri.IsDefaultPort) { throw 'Usa solo URL unica del Preview aliadoresico, no URL de rama.' }
   $key=Read-Host 'Supabase: clave publishable (no service_role)' -AsSecureString
+  $keyText=(Reveal $key)
+  if ($keyText -cnotmatch '^sb_publishable_[A-Za-z0-9_-]+$') {
+    Write-Output 'AUTH_LIVE_QA={"status":"NO_GO","failure":"SOLO_CLAVE_PUBLICABLE"}'
+    exit 2
+  }
   $bypass=Read-Host 'Vercel: secreto temporal Protection Bypass for Automation del proyecto QA' -AsSecureString
-  $a=Read-Host 'Contraseña QA A (qa-a-20261222@example.com)' -AsSecureString
-  $b=Read-Host 'Contraseña QA B (qa-b-20261222@example.com)' -AsSecureString
-  $payload=@{key=(Reveal $key);bypass=(Reveal $bypass);a=(Reveal $a);b=(Reveal $b)} | ConvertTo-Json -Compress
+  $a=Read-Host 'Contrasena QA A (qa-a-20261222@example.com)' -AsSecureString
+  $b=Read-Host 'Contrasena QA B (qa-b-20261222@example.com)' -AsSecureString
+  $payload=@{key=$keyText;bypass=(Reveal $bypass);a=(Reveal $a);b=(Reveal $b)} | ConvertTo-Json -Compress
   $OutputEncoding=New-Object System.Text.UTF8Encoding($false)
   $payload | & node (Join-Path $PSScriptRoot 'auth-live-qa.mjs') $PreviewUrl $Commit
   $exit=$LASTEXITCODE
 } finally {
-  $payload=$null; $key=$null; $bypass=$null; $a=$null; $b=$null
+  $payload=$null; $keyText=$null; $key=$null; $bypass=$null; $a=$null; $b=$null
   $OutputEncoding=$oldEncoding
 }
 exit $exit
