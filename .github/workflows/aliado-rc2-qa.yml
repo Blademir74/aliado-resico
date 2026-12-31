@@ -1,0 +1,117 @@
+name: Aliado RESICO Portal QA
+on:
+  push:
+    branches: ['qa/aliado360-rc2', 'qa/aliado360-rc4', 'qa/aliado360-rc5', 'qa/aliado360-auditoria-final']
+    paths: ['qa/aliado360/**', '.github/workflows/aliado-rc2-qa.yml']
+  pull_request:
+    paths: ['qa/aliado360/**', '.github/workflows/aliado-rc2-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: qa/aliado360
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/http-test.mjs
+      - run: git diff --exit-code -- manifest.json
+      - name: Install QA-only browser
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.62.0
+          python3 -m playwright install --with-deps chromium
+      - name: Run desktop and mobile browser tests
+        run: |
+          set -euo pipefail
+          node scripts/serve.mjs > /tmp/aliado-qa-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/ -o /dev/null; then break; fi
+            sleep 1
+          done
+          python3 test/browser-qa.py
+      - name: Save synthetic browser evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aliado-portal-browser-evidence
+          path: qa/aliado360/browser-evidence/
+          retention-days: 7
+          if-no-files-found: error
+
+  db-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_DB: aliado_rc5_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ephemeral-ci-only
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aliado_rc5_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: PostgreSQL period ownership and rollback
+        working-directory: qa/aliado360/db
+        env:
+          DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$DB_CONTAINER"
+          runner() { docker exec -i "$DB_CONTAINER" psql -X -U postgres -d aliado_rc5_ci -v ON_ERROR_STOP=1; }
+          runner < 00_ci_auth_stub.sql
+          runner < 01_monthly_closures.sql
+          runner < 02_rls_rollback.sql
+          runner < 03_verify.sql
+          runner < 04_ci_assert.sql
+          runner < 00b_ci_legacy_stub.sql
+          runner < 07_legacy_crud_rollback.sql
+          runner < 05_legacy_least_privilege.sql
+          runner < 06_legacy_assert.sql
+          runner < 07_legacy_crud_rollback.sql
+          runner < 06_legacy_assert.sql
+          runner < 08_ci_legacy_zero_assert.sql
+          runner < 11_ci_session_stub.sql
+          runner < 09_active_session_and_metrics.sql
+          runner < 12_ci_session_assert.sql
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan full Git history; suppress credentials from logs
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          curl -fsSL --retry 2 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$work/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $work/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$work/gitleaks.tar.gz" -C "$work" gitleaks
+          set +e
+          "$work/gitleaks" git --log-opts='--all --full-history' --redact=100 --ignore-gitleaks-allow --report-format=json --report-path="$work/report.json" . >"$work/scan.log" 2>&1
+          status=$?
+          set -e
+          if [ -f "$work/report.json" ]; then jq -r '"Historical matches: " + (length|tostring)' "$work/report.json"; fi
+          exit "$status"

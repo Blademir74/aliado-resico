@@ -1,0 +1,15 @@
+-- Solo comprobaciones de catálogo; no intenta TRUNCATE ni muta información.
+do $qa$
+declare n int;
+begin
+ select count(*) into n from pg_proc p join pg_namespace ns on ns.oid=p.pronamespace
+ where ns.nspname='public' and p.proname in ('apply_resico_risk_level','fn_audit_fiscal_change','fn_audit_trigger','fn_documents_updated_at','fn_fiscal_updated_at','fn_set_updated_at','fn_set_user_id','fn_update_timestamp','set_updated_at','set_user_id','update_updated_at_column') and p.pronargs=0 and p.proconfig @> array['search_path=pg_catalog'];
+ if n<>11 then raise exception '11 fixed search paths required'; end if;
+ if exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('fn_audit_fiscal_change','fn_audit_trigger','fn_set_user_id','set_user_id') and (has_function_privilege('anon',p.oid,'EXECUTE') or has_function_privilege('authenticated',p.oid,'EXECUTE'))) then raise exception 'definer execute persists'; end if;
+ if exists(select 1 from pg_class c join pg_namespace n on c.relnamespace=n.oid where n.nspname='public' and c.relkind='r' and c.relname in ('audit_log','conversations','diagnostic_results','documents','efos_watchlist','fiscal_metrics','fiscal_metrics_backup_20260720','isr_rates_resico','retention_matrix','user_profiles','resico_monthly_closures') and (has_table_privilege('anon',c.oid,'TRUNCATE,TRIGGER,REFERENCES') or has_table_privilege('authenticated',c.oid,'TRUNCATE,TRIGGER,REFERENCES'))) then raise exception 'legacy dangerous grants persist'; end if;
+ if exists(select 1 from pg_class c join pg_namespace n on c.relnamespace=n.oid where n.nspname='public' and c.relname in ('audit_log','fiscal_metrics_backup_20260720') and (has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE') or has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE'))) then raise exception 'protected table grants persist'; end if;
+ if exists(select 1 from pg_class c join pg_namespace n on c.relnamespace=n.oid where n.nspname='public' and c.relname in ('efos_watchlist','isr_rates_resico','retention_matrix') and (has_table_privilege('anon',c.oid,'INSERT,UPDATE,DELETE') or has_table_privilege('authenticated',c.oid,'INSERT,UPDATE,DELETE'))) then raise exception 'catalog write grant persists'; end if;
+ if not (has_table_privilege('authenticated','public.conversations','SELECT') and has_table_privilege('authenticated','public.conversations','INSERT') and has_table_privilege('authenticated','public.conversations','UPDATE') and has_table_privilege('authenticated','public.conversations','DELETE')) or not has_table_privilege('authenticated','public.efos_watchlist','SELECT') or not has_table_privilege('service_role','public.audit_log','INSERT') then raise exception 'legitimate grants missing'; end if;
+ if (select count(*) from pg_trigger t join pg_proc p on p.oid=t.tgfoid join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='fn_audit_trigger' and not t.tgisinternal and t.tgenabled<>'D')<>3 then raise exception 'audit triggers changed'; end if;
+end $qa$;
+select 'LEGACY_LEAST_PRIVILEGE_OK' as result;

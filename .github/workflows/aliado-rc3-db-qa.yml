@@ -1,0 +1,41 @@
+name: Aliado RESICO RC3 DB QA
+on:
+  push:
+    branches: ['qa/aliado360-rc3']
+    paths: ['qa/aliado360-db/**','.github/workflows/aliado-rc3-db-qa.yml']
+  pull_request:
+    paths: ['qa/aliado360-db/**','.github/workflows/aliado-rc3-db-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_DB: aliado_rc3_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ephemeral-ci-only
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aliado_rc3_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate PostgreSQL contract (ephemeral service only)
+        working-directory: qa/aliado360-db
+        env:
+          DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$DB_CONTAINER"
+          runner() { docker exec -i "$DB_CONTAINER" psql -X -U postgres -d aliado_rc3_ci -v ON_ERROR_STOP=1; }
+          runner < ci/00_auth_stub.sql
+          runner < 01_schema_qa_candidate.sql
+          runner < 02_verify_qa.sql
+          runner < 03_test_rls_rollback.sql
+          runner < ci/04_assert_catalog_and_empty.sql
