@@ -13,3 +13,7 @@
 *service-account*.json
 # Local QA evidence may contain sensitive browser output.
 browser-evidence/
+
+# New QA dependencies and generated local artifacts. Legacy tracked files require reviewed cleanup.
+node_modules/
+dist/

@@ -27,7 +27,7 @@ export async function probeDeployment({base,manifest,expectedCommit,expectConfig
   for(const [k,v] of [['content-security-policy',"connect-src 'self'"],['x-content-type-options','nosniff'],['x-frame-options','DENY'],['referrer-policy','no-referrer'],['x-robots-tag','noindex'],['cache-control','no-store']])check(r.headers.get(k)?.includes(v),path+' header '+k);
   const csp=r.headers.get('content-security-policy')||'';
   check(!/unsafe-inline|unsafe-eval/.test(csp)&&csp.includes("default-src 'none'")&&csp.includes("frame-ancestors 'none'"),path+' CSP restrictiva');
-  if(!local)check(/max-age=[1-9]\d*/.test(r.headers.get('strict-transport-security')||''),path+' HSTS');
+  if(!local){const h=r.headers.get('strict-transport-security')||'';check(/max-age=31536000/i.test(h)&&/includeSubDomains/i.test(h)&&/\bpreload\b/i.test(h),path+' HSTS');}
  };
  const json=async(r,path)=>{
   check(r.headers.get('content-type')?.includes('application/json'),path+' JSON de la app, no pantalla de Vercel');
@@ -56,6 +56,14 @@ export async function probeDeployment({base,manifest,expectedCommit,expectConfig
   const d=await json(r,path);check(typeof d.error==='string'&&Object.keys(d).length===1,path+' sin datos privados');
   check(r.headers.get('cache-control')?.includes('no-store'),path+' no-cache');
   if(code===401)check(d.error==='Inicia sesión.'&&/HttpOnly/i.test(r.headers.get('set-cookie')||''),path+' 401 emitido por aplicación');
+ }
+ // An anonymous POST must reach the application and fail before provider access.
+ for(const path of ['/api/gemini-proxy','/api/document-ocr','/api/fiscal-metrics']){
+  const r=await hit(path,{method:'POST',headers:{'content-type':'application/json',origin},body:'{}'});
+  check(r.status===401,path+' POST anonymous 401');
+  const d=await json(r,path);
+  check(d.error==='Inicia sesión.'&&Object.keys(d).length===1,path+' application rejection');
+  check(r.headers.get('cache-control')?.includes('no-store'),path+' no-cache');
  }
  for(const path of ['/.env','/package.json','/server/rc5-handler.js','/manifest.json','/RUNBOOK.md']){
   const r=await hit(path);check(r.status===404,path+' no publicado');await r.arrayBuffer();

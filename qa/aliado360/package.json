@@ -1,7 +1,7 @@
 {
   "name": "aliado-resico-360-qa",
   "private": true,
-  "version": "7.8.0-qa.8",
+  "version": "7.11.0-qa.11",
   "type": "module",
   "engines": {
     "node": "24.x"
@@ -12,5 +12,9 @@
     "qa": "node scripts/serve.mjs",
     "check": "node scripts/check.mjs",
     "smoke": "node scripts/deployment-smoke.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
+    "zod": "4.6.7"
   }
 }

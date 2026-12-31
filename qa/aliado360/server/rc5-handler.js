@@ -1,15 +1,12 @@
 import {monthlyClosing} from '../public/closing.js';
+import {z} from 'zod';
+import {config} from './security.js';
+export {config} from './security.js';
 const COOKIE='__Host-aliado_session', MAX_BODY=4096;
 const select='period_start,pue_cents,ppd_cents,prior_cents,retained_cents,sat_cents,ordinary,reconciled,revision,updated_at';
 const periodRx=/^202[67]-(0[1-9]|1[0-2])$/;
 const jwtRx=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const apiError=(status,message)=>Object.assign(new Error(message),{status});
-export function config(env){
- // Fail closed unless the operator explicitly enables this exact sandbox.
- const url=env.SUPABASE_URL, key=env.SUPABASE_PUBLISHABLE_KEY;
- if(url!=='https://muwhpvdillphgkuwsaec.supabase.co'||typeof key!=='string'||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))throw apiError(503,'Integración no configurada.');
- return {url,key};
-}
 function cookie(token,maxAge){return COOKIE+'='+token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+maxAge;}
 function readCookie(req){
  const found=String(req.headers.cookie||'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(COOKIE+'='));
@@ -52,10 +49,13 @@ export function createHandler({env=process.env,request=globalThis.fetch,allowedO
  return async(req,res)=>{
   try{
    const u=new URL(req.url,'https://aliado.invalid'),action=u.searchParams.get('action');
-   if(!['session','login','logout','load','save'].includes(action))throw apiError(404,'Ruta no disponible.');
+   if(u.searchParams.getAll('action').length!==1||[...u.searchParams.keys()].some(k=>k!=='action'&&!(action==='load'&&k==='period'))||u.searchParams.getAll('period').length>1||!['session','login','logout','load','save','access-config'].includes(action))throw apiError(404,'Ruta no disponible.');
    const wanted=['login','logout','save'].includes(action)?'POST':'GET';
    if(req.method!==wanted){res.setHeader('Allow',wanted);throw apiError(405,'Método no permitido.');}
    if(wanted==='POST')originCheck(req,allowedOrigin);
+   const captchaRequired=env.REQUIRE_TURNSTILE==='true';
+   const validSiteKey=typeof env.TURNSTILE_SITE_KEY==='string'&&/^[A-Za-z0-9_-]{10,100}$/.test(env.TURNSTILE_SITE_KEY);
+   if(action==='access-config'){if(captchaRequired&&!validSiteKey)throw apiError(503,'Protección de acceso no configurada.');return respond(res,200,{turnstileRequired:captchaRequired,siteKey:captchaRequired?env.TURNSTILE_SITE_KEY:null});}
    const token=readCookie(req);
    // Missing credentials are classified before configuration lookup.
    if(!token&&!['login','logout'].includes(action))throw apiError(401,'Inicia sesión.');
@@ -75,12 +75,17 @@ export function createHandler({env=process.env,request=globalThis.fetch,allowedO
     if(r.status===401||r.status===403)throw apiError(401,'Sesión vencida o inválida.');
     if(!r.ok)throw apiError(503,'No se pudo verificar la sesión.');
     if(typeof r.data?.id!=='string'||r.data.is_anonymous!==false)throw apiError(403,'Se requiere una cuenta identificada.');
+    const session=await upstream('/rest/v1/rpc/aliado_session_active',{method:'POST',access,body:{}});
+    if(!session.ok)throw apiError(503,'No se pudo verificar la sesión activa.');
+    if(session.data!==true)throw apiError(401,'Sesión terminada.');
     return r.data.id;
    }
    if(action==='login'){
     const body=await readBody(req);
-    if(!exactly(body,['email','password'])||typeof body.email!=='string'||body.email.length>254||!/^\S+@\S+\.\S+$/.test(body.email)||typeof body.password!=='string'||body.password.length<1||body.password.length>128)throw apiError(400,'Credenciales inválidas.');
-    const r=await upstream('/auth/v1/token?grant_type=password',{method:'POST',body:{email:body.email,password:body.password}});
+    if(!z.object({email:z.email().max(254),password:z.string().min(1).max(128),captchaToken:z.string().min(1).max(2048).optional()}).strict().safeParse(body).success)throw apiError(400,'Credenciales inválidas.');
+    if(captchaRequired&&(!validSiteKey||!body.captchaToken))throw apiError(validSiteKey?400:503,'Completa la verificación antibot.');
+    // Supabase Auth validates Turnstile via its native CAPTCHA integration (single-use token).
+    const r=await upstream('/auth/v1/token?grant_type=password',{method:'POST',body:{email:body.email,password:body.password,...(captchaRequired?{gotrue_meta_security:{captcha_token:body.captchaToken}}:{})}});
     if(r.status===429)throw apiError(429,'Demasiados intentos. Intenta más tarde.');
     if(r.status===400||r.status===401||r.status===403)throw apiError(401,'Credenciales inválidas o cuenta no confirmada.');
     if(!r.ok)throw apiError(503,'Inicio de sesión no disponible.');

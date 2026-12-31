@@ -107,7 +107,8 @@ with sync_playwright() as p:
         def mock_api(route):
             from urllib.parse import urlparse,parse_qs
             action=parse_qs(urlparse(route.request.url).query).get("action",[""])[0]
-            if action=="session":route.fulfill(status=200 if session["active"] else 401,json={"authenticated":session["active"]})
+            if action=="access-config":route.fulfill(status=200,json={"turnstileRequired":False,"siteKey":None})
+            elif action=="session":route.fulfill(status=200 if session["active"] else 401,json={"authenticated":session["active"]})
             elif action=="login":
                 session["active"]=True;route.fulfill(status=200,json={"authenticated":True})
             elif action=="logout":
@@ -118,6 +119,7 @@ with sync_playwright() as p:
             elif action=="load":route.fulfill(status=200,json=saved)
             else:route.fulfill(status=404,json={})
         page.route("**/api/rc5?*",mock_api)
+        page.route("**/api/fiscal-metrics",lambda r:r.fulfill(status=200,json={"snapshot":None}))
         page.goto(BASE+"#cuenta");page.locator("#account-email").fill("qa@example.invalid");page.locator("#account-password").fill("fixture-only")
         page.get_by_role("button",name="Iniciar sesión").click()
         expect(page.get_by_role("heading",name="Cierre mensual")).to_be_visible()

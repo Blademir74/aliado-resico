@@ -1,7 +1,7 @@
 name: Aliado RESICO Portal QA
 on:
   push:
-    branches: ['qa/aliado360-rc2', 'qa/aliado360-rc4', 'qa/aliado360-rc5']
+    branches: ['qa/aliado360-rc2', 'qa/aliado360-rc4', 'qa/aliado360-rc5', 'qa/aliado360-auditoria-final']
     paths: ['qa/aliado360/**', '.github/workflows/aliado-rc2-qa.yml']
   pull_request:
     paths: ['qa/aliado360/**', '.github/workflows/aliado-rc2-qa.yml']
@@ -22,6 +22,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run check
       - run: npm test
       - run: npm run build
@@ -87,3 +88,30 @@ jobs:
           runner < 07_legacy_crud_rollback.sql
           runner < 06_legacy_assert.sql
           runner < 08_ci_legacy_zero_assert.sql
+          runner < 11_ci_session_stub.sql
+          runner < 09_active_session_and_metrics.sql
+          runner < 12_ci_session_assert.sql
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan full Git history; suppress credentials from logs
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          curl -fsSL --retry 2 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$work/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $work/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$work/gitleaks.tar.gz" -C "$work" gitleaks
+          set +e
+          "$work/gitleaks" git --log-opts='--all --full-history' --redact=100 --ignore-gitleaks-allow --report-format=json --report-path="$work/report.json" . >"$work/scan.log" 2>&1
+          status=$?
+          set -e
+          if [ -f "$work/report.json" ]; then jq -r '"Historical matches: " + (length|tostring)' "$work/report.json"; fi
+          exit "$status"
